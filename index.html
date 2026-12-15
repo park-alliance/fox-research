@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fox research</title>
-<meta name="claude:search" content="A geography learning game with a fox mascot that asks you to find places on a map. Pick a continent on an oval world map, then tap countries, or rivers, deserts, seas and lakes. Wrong taps zoom the hint area to half, then a quarter, and points drop from 3 to 0. Similar to map quiz and country-finder games.">
+<meta name="claude:search" content="A geography learning game with a fox mascot that asks you to find places on a map. Pick a continent on an oval world map, then tap countries, or rivers, deserts, seas and lakes. Covers every continent plus the 50 US states. Wrong taps grey out the far half of the choices; pinch or scroll to zoom in on small islands. Similar to map quiz and country-finder games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Nunito:wght@400;700;800&display=swap">
 <style>
@@ -149,6 +149,16 @@ img.mascot{position:absolute;right:12px;bottom:10px;width:72px;image-rendering:p
 @media(max-width:640px){.bar .ask{order:10;flex-basis:100%;line-height:1.1}.bar{padding-bottom:10px}}
 .brand{display:flex;align-items:center;gap:10px;font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.2em;color:var(--dim);text-transform:uppercase;margin:4px 0 2px}
 .brand i{font-style:normal;color:var(--sig);letter-spacing:.3em}
+
+.zbtns{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.zbtns button{min-width:44px;min-height:40px;padding:4px 8px;font-size:18px;line-height:1}
+.zbtns #zfit{font-size:12px}
+.sndb{min-width:44px;padding:6px 8px;display:inline-flex;align-items:center;justify-content:center}
+.sndb[aria-pressed=false]{opacity:.6}
+.topline{display:flex;justify-content:flex-end;margin-bottom:-6px}
+.sndtest{margin-top:10px}
+.sndtest .note{margin:6px 0 0}
+#say{right:70px!important}
 </style>
 </head>
 <body>
@@ -187,6 +197,7 @@ img.mascot{position:absolute;right:12px;bottom:10px;width:72px;image-rendering:p
 
 <section id="pick" class="view on">
  <div class="wrap">
+  <div class="topline"><button class="sndb" aria-label="Sound on" aria-pressed="true"></button></div>
   <div class="seg" role="group" aria-label="What to find">
    <button id="m-c" aria-pressed="true">Countries</button>
    <button id="m-n" aria-pressed="false">Rivers, deserts &amp; seas</button>
@@ -205,6 +216,10 @@ img.mascot{position:absolute;right:12px;bottom:10px;width:72px;image-rendering:p
    <button id="st-play" aria-pressed="true">Play a round</button>
    <button id="st-study" aria-pressed="false">Study first</button>
   </div>
+  <div class="sndtest">
+   <p class="note">Sound test: tap each style to hear it. The one you pick is used in the game.</p>
+   <div class="seg" role="group" aria-label="Sound style" id="sndset"></div>
+  </div>
   <p class="note">3 points for a first-try find, 2 after one miss, 1 after two. Each miss greys out the far half of what's left. Places you've done stay on the map. Map shapes from Natural Earth.</p>
  </div>
 </section>
@@ -217,9 +232,11 @@ img.mascot{position:absolute;right:12px;bottom:10px;width:72px;image-rendering:p
   <div class="dots" id="dots" aria-label="Misses"><i></i><i></i><i></i></div>
   <span class="pill" id="prog">1 / 10</span>
   <span class="pill pts" id="pts">0 pts</span>
+  <button class="sndb" aria-label="Sound on" aria-pressed="true"></button>
  </div>
  <div class="mapbox" id="mapbox"><svg id="map" aria-label="Map. Tap where you think the place is."></svg><img class="mascot" alt="">
   <div class="status" id="say" aria-live="polite"></div>
+  <div class="zbtns"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show the whole map">Fit</button></div>
   <div class="foot"><button class="alt2" id="names" hidden>Show all names</button><button class="next" id="next" hidden>Next</button></div>
  </div>
 </section>
@@ -300,7 +317,8 @@ const CONT = {
   na: { name: 'North America', fr: [-170, 6, -10, 84], lab: [-102, 44], col: '#f2c6de' },
   sa: { name: 'South America', fr: [-92, -56, -30, 13], lab: [-60, -16], col: '#cdbcf0' },
   oc: { name: 'Oceania', fr: [110, -50, 190, 5], lab: [134, -25], col: '#9fd8c2' },
-  world: { name: 'Whole world' }
+  world: { name: 'Whole world' },
+  us: { name: 'US states' }
 };
 const LAND = ['#f6e3b4', '#f3c9a8', '#dfe6ab', '#f2d2dc', '#e3d3ef'];
 const PTS = [3, 2, 1, 0];
@@ -308,8 +326,108 @@ const TOL = 16; // screen px tap tolerance for tiny things and rivers
 let best = {};
 try { best = JSON.parse(localStorage.getItem('pip-best') || '{}'); } catch (e) {}
 const S = { mode: 'c', len: 10, cont: 'af', study: false };
-let T, countries = [], nature = [];
+let T, countries = [], nature = [], states = [];
 let G = null; // game round state
+
+
+// ---------- sound: short stereo Morse-style blips, synthesised with Web Audio ----------
+const SND = { on: true, set: 'A' };
+try { Object.assign(SND, JSON.parse(localStorage.getItem('fox-snd') || '{}')); } catch (e) {}
+let AC = null;
+function ac() {
+  if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; AC = new C(); }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(t0, dur, freq, o = {}) {
+  const c = ac(); if (!c) return;
+  const { type = 'sine', pan = 0, vol = .16, glide = 0, detune = 0 } = o;
+  const g = c.createGain(), osc = c.createOscillator();
+  osc.type = type; osc.frequency.setValueAtTime(freq, t0); osc.detune.value = detune;
+  if (glide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + glide), t0 + dur);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .006);
+  g.gain.setValueAtTime(vol, t0 + Math.max(.007, dur - .02)); g.gain.linearRampToValueAtTime(0, t0 + dur);
+  osc.connect(g);
+  if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = pan; g.connect(pn).connect(c.destination); } else g.connect(c.destination);
+  osc.start(t0); osc.stop(t0 + dur + .03);
+}
+function hiss(t0, dur, o = {}) {
+  const c = ac(); if (!c) return;
+  const { freq = 2500, vol = .07, pan = 0 } = o;
+  const n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = .9; g.gain.value = vol;
+  src.connect(bp).connect(g);
+  if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = pan; g.connect(pn).connect(c.destination); } else g.connect(c.destination);
+  src.start(t0);
+}
+// play a Morse pattern like '.-.'; freqs/pans may be arrays (one per element)
+function morse(code, t, unit, freq, o = {}) {
+  [...code].forEach((ch, i) => {
+    const f = Array.isArray(freq) ? freq[i % freq.length] : freq;
+    const pan = Array.isArray(o.pans) ? o.pans[i % o.pans.length] : (o.pan || 0);
+    const d = ch === '-' ? unit * 3 : unit;
+    tone(t, d, f, { ...o, pan });
+    if (o.twin) tone(t, d, f, { ...o, pan: -pan, detune: 9, vol: (o.vol || .16) * .6 });
+    t += d + unit;
+  });
+  return t;
+}
+let tapSide = 1;
+const SETS = {
+  A: { name: 'A Telegraph', play: (ev, t) => {
+    const o = { type: 'sine', vol: .17 };
+    if (ev === 'tap') morse('.', t, .035, 760, { ...o, vol: .09 });
+    if (ev === 'ui') morse('.', t, .025, 980, { ...o, vol: .06 });
+    if (ev === 'ok') morse('.-.', t, .05, 880, o);
+    if (ev === 'bad') morse('-', t, .07, 330, o);
+    if (ev === 'reveal') morse('-.-', t, .055, 520, o);
+    if (ev === 'done') morse('...-.-', t, .05, 760, o);
+  } },
+  B: { name: 'B Stereo', play: (ev, t) => {
+    const o = { type: 'triangle', vol: .2 };
+    if (ev === 'tap') { tapSide = -tapSide; morse('.', t, .03, 900, { ...o, vol: .1, pan: .7 * tapSide }); }
+    if (ev === 'ui') morse('.', t, .022, 1200, { ...o, vol: .07, pan: 0 });
+    if (ev === 'ok') morse('..-', t, .045, [784, 988, 1319], { ...o, pans: [-.8, .8, 0] });
+    if (ev === 'bad') morse('--', t, .05, [294, 247], { ...o, pans: [.7, -.7] });
+    if (ev === 'reveal') morse('-.-', t, .05, [440, 660, 440], { ...o, pans: [-.6, .6, -.6] });
+    if (ev === 'done') morse('.-.-.', t, .045, [659, 784, 988, 1175, 1319], { ...o, pans: [-.8, .8, -.4, .4, 0] });
+  } },
+  C: { name: 'C Radio', play: (ev, t) => {
+    const o = { type: 'sine', vol: .14, twin: true, pan: .35 };
+    if (ev === 'tap') { hiss(t, .04, { freq: 3200, vol: .05 }); morse('.', t + .02, .03, 1000, { ...o, vol: .07 }); }
+    if (ev === 'ui') hiss(t, .03, { freq: 4000, vol: .04 });
+    if (ev === 'ok') { hiss(t, .07, { freq: 2600 }); morse('..', t + .05, .05, 1040, o); }
+    if (ev === 'bad') { hiss(t, .14, { freq: 1200, vol: .09 }); morse('-', t + .05, .07, 420, o); }
+    if (ev === 'reveal') { hiss(t, .08, { freq: 2000 }); morse('-.-', t + .05, .055, 620, o); }
+    if (ev === 'done') { hiss(t, .1, { freq: 2600 }); morse('-.--.', t + .06, .05, 880, o); }
+  } },
+  D: { name: 'D Chip', play: (ev, t) => {
+    const o = { type: 'square', vol: .06 };
+    if (ev === 'tap') morse('.', t, .025, 1047, { ...o, vol: .04 });
+    if (ev === 'ui') morse('.', t, .02, 1568, { ...o, vol: .03 });
+    if (ev === 'ok') morse('...', t, .045, [523, 659, 784], { ...o, pans: [-.5, .5, 0] });
+    if (ev === 'bad') morse('..', t, .06, [392, 262], { ...o, glide: -60 });
+    if (ev === 'reveal') morse('-.', t, .05, [330, 494], o);
+    if (ev === 'done') morse('.....', t, .04, [523, 659, 784, 1047, 1319], { ...o, pans: [-.8, -.4, 0, .4, .8] });
+  } },
+};
+function snd(ev, force) { if (!SND.on && !force) return; const c = ac(); if (!c) return; SETS[SND.set].play(ev, c.currentTime + .01); }
+function saveSnd() { try { localStorage.setItem('fox-snd', JSON.stringify(SND)); } catch (e) {} }
+const SPK = on => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><path d="M3 9h4l5-4v14l-5-4H3z"/>${on ? '<path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="2"/>' : '<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" stroke="currentColor" stroke-width="2"/>'}</svg>`;
+function drawSnd() {
+  for (const b of document.querySelectorAll('.sndb')) { b.innerHTML = SPK(SND.on); b.setAttribute('aria-pressed', SND.on); b.setAttribute('aria-label', SND.on ? 'Sound on' : 'Sound off'); }
+  $('sndset').innerHTML = Object.keys(SETS).map(k => `<button data-s="${k}" aria-pressed="${SND.set === k}">${SETS[k].name}</button>`).join('');
+}
+document.addEventListener('click', e => {
+  const sb = e.target.closest('.sndb');
+  if (sb) { SND.on = !SND.on; saveSnd(); drawSnd(); if (SND.on) snd('ui'); return; }
+  const ss = e.target.closest('#sndset button');
+  if (ss) { SND.set = ss.dataset.s; saveSnd(); drawSnd(); const c = ac(); if (!c) return; const t = c.currentTime + .02, P = SETS[SND.set].play; P('tap', t); P('ok', t + .25); P('bad', t + .9); P('done', t + 1.45); return; }
+  if (e.target.closest('button')) snd('ui');
+});
+drawSnd();
 
 // ---------- loading ----------
 async function load() {
@@ -350,14 +468,14 @@ function drawWorld() {
   const pc = g => { const c = (g.properties.c || '').split(' ')[0]; return g.properties.n === 'Russia' ? 'as' : c; };
   svg.append('path').attr('d', path(topojson.merge(T, gs.filter(g => !pc(g))))).attr('fill', '#e6eef0').attr('opacity', .8);
   for (const k of Object.keys(CONT)) {
-    if (k === 'world') continue;
+    if (!CONT[k].lab) continue;
     const geo = topojson.merge(T, gs.filter(g => pc(g) === k));
     svg.append('path').attr('d', path(geo)).attr('class', 'cont').attr('fill', CONT[k].col)
       .attr('tabindex', 0).attr('role', 'button').attr('aria-label', CONT[k].name)
       .on('click', () => start(k)).on('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(k); } });
   }
   for (const k of Object.keys(CONT)) {
-    if (k === 'world') continue;
+    if (!CONT[k].lab) continue;
     const [x, y] = proj(CONT[k].lab);
     const t = svg.append('text').attr('x', x).attr('y', y);
     k === 'na' || k === 'sa' ? CONT[k].name.split(' ').forEach((w, i) => t.append('tspan').attr('x', x).attr('dy', i ? 22 : 0).text(w)) : t.text(CONT[k].name);
@@ -365,18 +483,20 @@ function drawWorld() {
   drawButtons();
 }
 function poolFor(mode, k) {
+  if (k === 'us') return mode === 'c' ? states : [];
   return mode === 'c' ? countries.filter(f => f.properties.q && (k === 'world' || f.cs.includes(k)))
     : nature.filter(f => k === 'world' || f.cs.includes(k));
 }
 function drawButtons() {
   const box = $('contbtns'); box.textContent = '';
   for (const k of Object.keys(CONT)) {
+    if (k === 'us' && S.mode !== 'c') continue;
     const b = document.createElement('button');
-    const n = poolFor(S.mode, k).length;
+    const n = k === 'us' ? 50 : poolFor(S.mode, k).length;
     const bk = best[S.mode + k];
     b.innerHTML = '<span></span><small></small>';
     b.firstChild.textContent = CONT[k].name;
-    b.lastChild.textContent = n + (S.mode === 'c' ? ' countries' : ' places') + (bk != null ? ' · best ' + bk + '%' : '');
+    b.lastChild.textContent = n + (k === 'us' ? ' states' : S.mode === 'c' ? ' countries' : ' places') + (bk != null ? ' · best ' + bk + '%' : '');
     if (CONT[k].col) b.style.setProperty('--sw', CONT[k].col);
     b.onclick = () => start(k);
     box.appendChild(b);
@@ -393,13 +513,20 @@ function show(id) { for (const v of document.querySelectorAll('.view')) v.classL
 
 // ---------- round ----------
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function start(k) {
+async function loadUS() {
+  const u = await (await fetch('us.json')).json();
+  states = topojson.feature(u, u.objects.states).features;
+  const nb = topojson.neighbors(u.objects.states.geometries);
+  states.forEach((f, i) => { f.cs = ['us']; const used = new Set(nb[i].map(j => states[j].col).filter(Boolean)); f.col = LAND.find(c => !used.has(c)) || LAND[i % LAND.length]; });
+}
+async function start(k) {
   if (!T) return;
+  if (k === 'us' && !states.length) { try { await loadUS(); } catch (e) { console.error(e); return; } }
   S.cont = k;
   if (S.study) return study(k);
   play(k);
 }
-function modeName() { return S.mode === 'c' ? 'countries' : 'rivers, deserts & seas'; }
+function modeName() { return S.cont === 'us' ? '50 states' : S.mode === 'c' ? 'countries' : 'rivers, deserts & seas'; }
 function study(k) {
   G = { k, mode: S.mode, study: true, qs: [], n: 0, pts: 0, right: 0, missed: [], miss: 0, busy: false, done: new Set(), out: new Set() };
   show('play');
@@ -421,7 +548,7 @@ function allNames(on) {
     const c = geoCache.get(f); if (!c) continue;
     const q = c.lines ? (c.lines.reduce((a, b) => b.length > a.length ? b : a, [])[0] && (l => l[Math.floor(l.length / 2)])(c.lines.reduce((a, b) => b.length > a.length ? b : a, []))) : ctr(f);
     if (!q) continue;
-    layers.names.append('text').attr('x', q[0]).attr('y', q[1]).attr('dy', '.35em').attr('font-size', 11 / s).style('stroke-width', 3 / s + 'px').text(f.properties.n);
+    layers.names.append('text').attr('x', q[0]).attr('y', q[1]).attr('data-y', q[1]).attr('data-fs', 11).attr('dy', '.35em').attr('font-size', 11 / s).style('stroke-width', 3 / s + 'px').text(f.properties.n);
   }
 }
 $('names').onclick = () => { G.names = !G.names; allNames(G.names); $('names').textContent = G.names ? 'Hide names' : 'Show all names'; };
@@ -435,7 +562,7 @@ function play(k) {
   requestAnimationFrame(() => { buildMap(); ask(); });
 }
 
-let proj, path, R, Rc, vb, svgEl, layers, geoCache;
+let proj, path, R, Rc, vb, svgEl, layers, geoCache, ZT = null, ZM = null;
 function frameGeo(fr) { const p = []; for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) p.push([fr[0] + (fr[2] - fr[0]) * i / 12, fr[1] + (fr[3] - fr[1]) * j / 12]); return { type: 'MultiPoint', coordinates: p }; }
 function buildMap() {
   svgEl = $('map');
@@ -443,6 +570,7 @@ function buildMap() {
   const W = Math.max(300, box.clientWidth), H = Math.max(260, box.clientHeight);
   const k = G.k;
   if (k === 'world') proj = d3.geoMollweide().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' });
+  else if (k === 'us') proj = d3.geoAlbersUsa().fitExtent([[12, 12], [W - 12, H - 12]], { type: 'FeatureCollection', features: states });
   else {
     const fr = CONT[k].fr;
     const CON = { na: [[20, 60], 100], eu: [[40, 65], -15], as: [[15, 55], -95] }[k];
@@ -464,20 +592,26 @@ function buildMap() {
   svg.attr('preserveAspectRatio', 'xMidYMid meet');
   setVB(R);
   svg.append('rect').attr('x', -W * 2).attr('y', -H * 2).attr('width', W * 5).attr('height', H * 5).attr('fill', 'url(#msea)');
+  const root = svg.append('g');
+  ZT = d3.zoomIdentity;
+  ZM = d3.zoom().scaleExtent([1, 24]).translateExtent([[-W * .25, -H * .25], [W * 1.25, H * 1.25]]).extent([[0, 0], [W, H]])
+    .filter(e => (!e.ctrlKey || e.type === 'wheel') && !e.button && e.type !== 'dblclick')
+    .on('zoom', e => { ZT = e.transform; root.attr('transform', ZT); relabel(); });
+  svg.call(ZM).on('dblclick.zoom', null);
   const lg = svg.append('defs').append('radialGradient').attr('id', 'msea').attr('gradientUnits', 'userSpaceOnUse').attr('cx', W / 2).attr('cy', H * .45).attr('r', Math.max(W, H) * .75);
   lg.append('stop').attr('offset', '0').attr('stop-color', '#79c2cd'); lg.append('stop').attr('offset', '1').attr('stop-color', '#2a6175');
-  svg.append('path').attr('class', 'grat').attr('d', path(d3.geoGraticule10()));
+  if (k !== 'us') root.append('path').attr('class', 'grat').attr('d', path(d3.geoGraticule10()));
   const inSet = G.mode === 'c' ? new Set(poolFor('c', k)) : null;
   G.el = new Map();
-  const gl = svg.append('g');
+  const gl = root.append('g');
   if (G.mode === 'n') gl.append('path').attr('d', path(topojson.merge(T, T.objects.countries.geometries))).attr('class', 'land').attr('fill', '#f1dfb8').style('stroke', '#a89878');
-  else for (const f of countries) {
+  else for (const f of (k === 'us' ? states : countries)) {
     const d = path(f); if (!d) continue;
     const ctx = G.mode === 'c' && !inSet.has(f);
     const el = gl.append('path').attr('d', d).attr('class', 'land' + (ctx ? ' ctx' : '')).attr('fill', ctx ? null : f.col);
     if (!ctx) G.el.set(f, el);
   }
-  const gn = svg.append('g');
+  const gn = root.append('g');
   for (const f of nature) {
     if (f.k === 'lake') { const d = path(f); if (d) gn.append('path').attr('class', 'lake').attr('d', d); }
   }
@@ -486,10 +620,10 @@ function buildMap() {
     for (const f of nature) if (f.k === 'desert' && np.has(f)) { const d = path(f); if (d) G.el.set(f, gn.append('path').attr('class', 'desert').attr('d', d)); }
     for (const f of nature) if (f.k === 'river' && np.has(f)) { const d = path(f); if (d) G.el.set(f, gn.append('path').attr('class', 'riv').attr('d', d)); }
   }
-  layers = { out: svg.append('g'), done: svg.append('g').attr('class', 'hl done'), hl: svg.append('g').attr('class', 'hl'), names: svg.append('g').attr('class', 'lbl'), dlab: svg.append('g').attr('class', 'hl'), lab: svg.append('g').attr('class', 'hl') };
+  layers = { out: root.append('g'), done: root.append('g').attr('class', 'hl done'), hl: root.append('g').attr('class', 'hl'), names: root.append('g').attr('class', 'lbl'), dlab: root.append('g').attr('class', 'hl'), lab: root.append('g').attr('class', 'hl') };
   // cache projected geometry for hit tests
   geoCache = new Map();
-  const all = G.mode === 'c' ? countries : poolFor('n', k);
+  const all = G.mode === 'c' ? (k === 'us' ? states : countries) : poolFor('n', k);
   for (const f of all) {
     const b = path.bounds(f);
     if (!isFinite(b[0][0])) continue;
@@ -506,7 +640,14 @@ function buildMap() {
   Rc = isFinite(x0) ? [x0, y0, x1 - x0, y1 - y0] : R.slice();
 }
 function setVB(v) { vb = v.slice(); svgEl.setAttribute('viewBox', vb.join(' ')); }
-function scaleOf(v) { return Math.min(svgEl.clientWidth / v[2], svgEl.clientHeight / v[3]); }
+function scaleOf(v) { return Math.min(svgEl.clientWidth / v[2], svgEl.clientHeight / v[3]) * (ZT ? ZT.k : 1); }
+// keep map text the same size on screen while zooming
+function relabel() {
+  const s = scaleOf(vb);
+  for (const t of svgEl.querySelectorAll('text[data-fs]')) { t.setAttribute('font-size', t.dataset.fs / s); t.style.strokeWidth = t.dataset.fs / 4 / s + 'px'; t.setAttribute('y', +t.dataset.y - (+t.dataset.dy || 0) / s); }
+}
+function zoomBy(f) { if (ZM) d3.select(svgEl).transition().duration(reduce ? 0 : 250).call(ZM.scaleBy, f); }
+function zoomFit() { if (ZM) d3.select(svgEl).transition().duration(reduce ? 0 : 300).call(ZM.transform, d3.zoomIdentity); }
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function animVB(to, ms = 650) {
   return new Promise(res => {
@@ -543,7 +684,7 @@ function ask() {
 }
 
 // ---------- hit testing ----------
-function svgPoint(e) { const pt = svgEl.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svgEl.getScreenCTM().inverse()); return [p.x, p.y]; }
+function svgPoint(e) { const pt = svgEl.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svgEl.getScreenCTM().inverse()); return ZT ? ZT.invert([p.x, p.y]) : [p.x, p.y]; }
 function inB(b, p, pad = 0) { return p[0] >= b[0][0] - pad && p[0] <= b[1][0] + pad && p[1] >= b[0][1] - pad && p[1] <= b[1][1] + pad; }
 function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; let t = l ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
 function lineDist(c, p) { let m = Infinity; for (const l of c.lines) for (let i = 1; i < l.length; i++) { const d = segDist(p, l[i - 1], l[i]); if (d < m) m = d; } return m; }
@@ -568,6 +709,7 @@ $('map').addEventListener('click', e => {
   if (G.study) {
     const g = smallest(poolFor(G.mode, G.k).filter(x => geoCache.has(x)), p, okLL, tol);
     layers.hl.selectAll('*').remove(); layers.lab.selectAll('*').remove();
+    snd('tap');
     if (!g) { say(G.mode === 'c' ? 'Tap a country.' : 'Tap a river, desert or body of water.'); return; }
     drawHL(g, 'ans'); label(g.properties.n, g.k === 'river' || g.k === 'ocean' ? p : ctr(g));
     say(`<b>${esc(g.properties.n)}</b>${g.k ? ' · ' + ({ river: 'river', desert: 'desert', lake: 'lake', sea: 'sea', ocean: 'ocean' })[g.k] : ''}`);
@@ -575,9 +717,10 @@ $('map').addEventListener('click', e => {
   }
   const f = G.t;
   if (hits(f, p, okLL, tol)) return correct();
+  snd('tap');
   let other = null, note = '';
   if (G.mode === 'c') {
-    other = smallest(countries, p, okLL, tol);
+    other = smallest(G.k === 'us' ? states : countries, p, okLL, tol);
     if (!other) { say('Water.'); return; }
     if (!other.properties.q || !(G.k === 'world' || other.cs.includes(G.k))) { const fr = other.properties.n === 'France' && okLL ? (okLL[0] < -40 ? (okLL[1] > 10 ? 'Guadeloupe or Martinique' : 'French Guiana') : okLL[0] > 40 ? 'Réunion or Mayotte' : '') : '';
       say(fr ? `${fr} is part of France.` : `Not in ${esc(CONT[G.k].name)}.`); flash(other, p, 'bad', 900, fr); return; }
@@ -608,7 +751,7 @@ function drawHL(g, cls, layer = layers.hl) {
 }
 function label(text, p, v = vb, layer = layers.lab) {
   const s = scaleOf(v);
-  const t = layer.append('text').attr('x', p[0]).attr('y', p[1] - 10 / s).attr('font-size', 16 / s).style('stroke-width', 4 / s + 'px').text(text);
+  const t = layer.append('text').attr('x', p[0]).attr('y', p[1] - 10 / s).attr('data-y', p[1]).attr('data-dy', 10).attr('data-fs', 16).attr('font-size', 16 / s).style('stroke-width', 4 / s + 'px').text(text);
   return t;
 }
 
@@ -616,6 +759,7 @@ async function correct() {
   G.busy = true;
   const got = PTS[G.miss];
   G.pts += got; G.right++;
+  snd('ok');
   G.done.add(G.t);
   drawHL(G.t, 'ok', layers.done);
   const c = geoCache.get(G.t);
@@ -627,6 +771,7 @@ async function correct() {
 }
 async function wrong(other, p, note) {
   G.miss++; dots();
+  setTimeout(() => snd(G.miss >= 3 ? 'reveal' : 'bad'), 90);
   const f = G.t, n = esc(nm(f));
   if (other) G.ans ? flash(other, p, 'bad', 1400) : (() => { const el = drawHL(other, 'bad'); setTimeout(() => el.remove(), 1000); })();
   const what = other ? (G.ans ? `That's ${esc(nm(other))}.` : 'Not that one.') : note;
@@ -711,6 +856,7 @@ function next() {
   if (G.n >= G.qs.length) return finish();
   ask();
 }
+$('zin').onclick = () => zoomBy(2); $('zout').onclick = () => zoomBy(.5); $('zfit').onclick = zoomFit;
 $('next').onclick = () => G.study ? play(G.k) : next();
 function finish() {
   const max = G.qs.length * 3, pct = Math.round(100 * G.pts / max);
@@ -722,7 +868,7 @@ function finish() {
   const m = $('missed'); m.textContent = '';
   const h = document.createElement('strong'); h.textContent = G.missed.length ? 'Missed' : 'No misses.'; m.appendChild(h);
   if (G.missed.length) { const ul = document.createElement('ul'); for (const n of G.missed) { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); } m.appendChild(ul); }
-  show('done');
+  show('done'); snd('done');
   drawButtons();
 }
 $('again').onclick = () => start(G.k);
