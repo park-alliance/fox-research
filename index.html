@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fox research</title>
+<meta name="claude:search" content="A geography learning game with a fox mascot that asks you to find places on a map. Pick a continent on an oval world map, then tap countries, or rivers, deserts, seas and lakes. Wrong taps zoom the hint area to half, then a quarter, and points drop from 3 to 0. Similar to map quiz and country-finder games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Nunito:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0f5560;--bg2:#0b4650;--ink:#fff6e6;--card:#fff4e0;--cardink:#2b2118;--fox:#f07a2a;--sea:#6fb7bf;--sea2:#5aa6af;--ctx:#b9cdc6;--line:#3e6f74;--ok:#3fae5a;--bad:#e0443a;--ans:#ffd23f;--desert:#e7b46a;--river:#1f6fd1}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:8px 16px;font-weight:800}
+button:focus-visible{outline:3px solid var(--ans);outline-offset:2px}
+.view{display:none;height:100%}
+.view.on{display:flex;flex-direction:column}
+#pick{overflow-y:auto}
+.wrap{width:100%;max-width:1100px;margin:0 auto;padding:14px max(16px,env(safe-area-inset-left,0px)) 24px}
+.hello{display:flex;gap:12px;align-items:flex-end}
+.fox{width:96px;flex:none;overflow:visible}
+.ask{font-family:Fredoka,Nunito,sans-serif;font-size:clamp(19px,4.2vw,26px);line-height:1.1;font-weight:500;flex:1;min-width:0}
+.ask b{color:#ffb27a;font-weight:600}
+.status{font-size:15px;line-height:1.35}
+#say{position:absolute;top:8px;left:8px;right:8px;width:fit-content;max-width:calc(100% - 16px);background:rgba(11,70,80,.88);color:var(--ink);border-radius:12px;padding:6px 12px;pointer-events:none}
+#say:empty{display:none}
+.status b{font-weight:800}
+#pick h1{font-size:clamp(34px,6vw,52px);margin:6px 0 14px}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 10px}
+.seg button{background:var(--bg2);color:var(--ink);border:2px solid #2d7680}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--cardink);border-color:var(--card)}
+.worldbox{position:relative;margin:6px 0 10px}
+#world{width:100%;height:auto;display:block;touch-action:manipulation}
+#world .cont{cursor:pointer;stroke:var(--bg);stroke-width:.6;transition:filter .15s}
+#world .cont:hover,#world .cont:focus{filter:brightness(1.12)}
+#world .cont:focus{outline:none;stroke:var(--cardink);stroke-width:2}
+#world text{font-family:Fredoka,sans-serif;font-weight:600;font-size:22px;fill:var(--cardink);pointer-events:none;text-anchor:middle;paint-order:stroke;stroke:rgba(255,255,255,.55);stroke-width:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.grid button{background:var(--bg2);color:var(--ink);text-align:left;border:2px solid #2d7680;display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:10px 14px}
+.grid button small{font-weight:400;opacity:.8;font-size:13px}
+.note{font-size:13px;opacity:.75;margin-top:14px}
+/* play */
+#play{height:100%}
+.bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px max(12px,env(safe-area-inset-left,0px));background:var(--bg2)}
+.bar .back{background:transparent;color:var(--ink);padding:6px 10px;border:2px solid #2d7680}
+.bar .where{font-size:14px;opacity:.75;white-space:nowrap}
+@media(max-width:640px){.bar .where{display:none}}
+.pill{background:var(--card);color:var(--cardink);border-radius:99px;padding:4px 12px;font-weight:800;white-space:nowrap;font-size:15px}
+.pill.pts{background:var(--fox);color:#fff}
+
+.dots{display:flex;gap:6px}
+.dots[hidden],.pill[hidden]{display:none}
+.dots i{width:10px;height:10px;border-radius:50%;background:rgba(255,246,230,.35);display:block}
+.dots i.used{background:var(--bad)}
+.mapbox{flex:1;position:relative;margin:0;border-radius:0;overflow:hidden;background:var(--sea)}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;cursor:crosshair}
+#map path{vector-effect:non-scaling-stroke}
+.land{stroke:#7a6a55;stroke-width:.6}
+.land.ctx{fill:var(--ctx);stroke:#93a9a2}
+.lake{fill:var(--sea);stroke:#4f8f96;stroke-width:.5}
+.desert{fill:url(#sand);stroke:#c58f45;stroke-width:.8;stroke-dasharray:3 2}
+.riv{fill:none;stroke:var(--river);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.grat{fill:none;stroke:#ffffff;stroke-opacity:.18;stroke-width:.6}
+.hl{pointer-events:none}
+.hl path{stroke-width:2.5}
+.hl .ok{fill:var(--ok);stroke:#1d6b33}
+.hl .bad{fill:var(--bad);stroke:#8c1d17;fill-opacity:.8}
+.hl .ans{fill:var(--ans);stroke:#8a6a00}
+.hl .line.ok,.hl .line.bad,.hl .line.ans{fill:none;stroke-width:6}
+.hl .line.ok{stroke:var(--ok)}.hl .line.bad{stroke:var(--bad)}.hl .line.ans{stroke:#f2b705}
+.hl .ring{fill:none;stroke-width:3}
+.hl text{font-family:Fredoka,sans-serif;font-weight:600;fill:var(--cardink);paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;text-anchor:middle}
+.land.out{fill:#8fa7a2}
+.desert.out{fill:#b3bfb9;stroke:#93a19b}
+.riv.out{stroke:#9fb1ad;opacity:.55}
+.wout{fill:#5e7f80;fill-opacity:.6;stroke:none;pointer-events:none}
+.foot{position:absolute;left:10px;bottom:max(10px,env(safe-area-inset-bottom,0px));display:flex;gap:8px;flex-wrap:wrap}
+.alt2{background:var(--card);color:var(--cardink)}
+.alt2[hidden]{display:none}
+.lbl text{font-family:Nunito,sans-serif;font-weight:800;fill:#2b2118;paint-order:stroke;stroke:#fff;stroke-linejoin:round;text-anchor:middle;pointer-events:none}
+.done .ok{fill-opacity:.55}
+.done .ans{fill-opacity:.6}
+.next{background:var(--fox);color:#fff;font-size:17px;padding:10px 22px}
+.next[hidden]{display:none}
+/* done */
+#done{overflow-y:auto}
+#done .wrap{max-width:640px}
+.big{display:flex;gap:14px;margin:16px 0}
+.big div{flex:1;background:var(--card);color:var(--cardink);border-radius:18px;padding:14px}
+.big strong{font-family:Fredoka,sans-serif;font-size:42px;line-height:1;display:block}
+.missed{background:var(--bg2);border-radius:18px;padding:12px 16px;margin:12px 0}
+.missed ul{margin:6px 0 0;padding-left:20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.row .alt{background:var(--card);color:var(--cardink)}
+#load{font-size:14px;opacity:.8}
+/* fox moods */
+.fox .e{display:none}
+.fox .e-open{display:inline}
+.mascot{position:absolute;right:10px;bottom:8px;width:56px;pointer-events:none}
+.seg:first-child{margin-top:4px}
+
+
+/* ===== pixel dusk theme ===== */
+:root{--px:#0b111b;--sky1:#0f1626;--sky2:#1d2c43;--sky3:#35506a;--acc:#ff8a3d;--acc2:#ff4d6d;--cy:#5fe0e8;--ink:#eaf2f6}
+body{background:linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 45%,var(--sky3) 80%,#22384a 100%) fixed;font-family:'Pixelify Sans',Nunito,system-ui,sans-serif;letter-spacing:.01em}
+#bg{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:-1;pointer-events:none}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:40;background:repeating-linear-gradient(0deg,rgba(0,0,0,.09) 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(5,8,15,.55) 100%)}
+.view{background:transparent}
+h1,h2,.ask,.grid button span,.pill,.where{font-family:'Pixelify Sans',sans-serif}
+button{font-family:Silkscreen,'Pixelify Sans',monospace;font-weight:400;font-size:14px;letter-spacing:.04em;border-radius:0;
+  background:linear-gradient(180deg,#2b405a,#1a2a3e);color:var(--ink);border:0!important;
+  box-shadow:-3px 0 0 var(--px),3px 0 0 var(--px),0 -3px 0 var(--px),0 3px 0 var(--px),inset 0 3px 0 rgba(255,255,255,.14),inset 0 -4px 0 rgba(0,0,0,.3);margin:3px}
+button:hover{filter:brightness(1.15)}
+button:active{transform:translateY(2px)}
+.seg button:not([aria-pressed=true]){background:linear-gradient(180deg,#2b405a,#1a2a3e);color:var(--ink)}
+.seg button[aria-pressed=true]{background:linear-gradient(180deg,#8ff3f7,#3bb7c7);color:#0b1b26;text-shadow:none}
+.next{background:linear-gradient(180deg,#ffb15e,#ff6a2c 60%,#e2471f)!important;color:#fff!important;text-shadow:0 2px 0 rgba(0,0,0,.35);font-size:15px}
+.alt2,.row .alt{background:linear-gradient(180deg,#f4f8fa,#bccdd6)!important;color:#0b1b26!important}
+.bar{background:linear-gradient(180deg,rgba(9,14,24,.92),rgba(16,26,40,.78));border-bottom:3px solid var(--px);box-shadow:0 3px 0 rgba(95,224,232,.18)}
+.ask{color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.ask b{color:#ffc36b;text-shadow:-1.5px 0 0 rgba(255,77,109,.8),1.5px 0 0 rgba(95,224,232,.7),0 2px 0 rgba(0,0,0,.5)}
+.pill{border-radius:0;font-family:Silkscreen,monospace;font-weight:400;font-size:13px;padding:4px 10px;background:linear-gradient(180deg,#f4f8fa,#c3d3dc);color:#0b1b26;box-shadow:-2px 0 0 var(--px),2px 0 0 var(--px),0 -2px 0 var(--px),0 2px 0 var(--px)}
+.pill.pts{background:linear-gradient(180deg,#ffb15e,#ff5a2a);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.dots i{border-radius:0;width:10px;height:10px;background:rgba(234,242,246,.25);box-shadow:0 0 0 2px var(--px)}
+.dots i.used{background:var(--acc2);box-shadow:0 0 0 2px var(--px),0 0 8px var(--acc2)}
+.mapbox{background:linear-gradient(180deg,#5aa3b2,#2d6b80)}
+.mapbox::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 80px rgba(8,14,26,.5)}
+#say{border-radius:0;background:linear-gradient(180deg,rgba(14,22,36,.94),rgba(24,38,58,.9));font-family:'Pixelify Sans',sans-serif;font-size:16px;box-shadow:-3px 0 0 var(--px),3px 0 0 var(--px),0 -3px 0 var(--px),0 3px 0 var(--px),0 0 18px rgba(95,224,232,.18);z-index:2}
+#say b{color:#ffc36b}
+.foot{z-index:2}
+img.mascot{position:absolute;right:12px;bottom:10px;width:72px;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 0 10px rgba(255,138,61,.35));z-index:1}
+.worldbox img.mascot{right:2%;bottom:2%;width:64px}
+#world{filter:drop-shadow(0 0 24px rgba(95,224,232,.22))}
+#world text{font-family:Silkscreen,monospace;font-weight:400;font-size:19px;fill:#0b1b26;stroke:rgba(255,255,255,.7)}
+.grid button{background:linear-gradient(180deg,rgba(43,64,90,.92),rgba(20,32,48,.92));min-height:64px;position:relative;padding-left:30px}
+.grid button::before{content:"";position:absolute;left:12px;top:14px;width:10px;height:10px;background:var(--sw,#5fe0e8);box-shadow:0 0 0 2px var(--px),0 0 10px var(--sw,#5fe0e8)}
+.grid button span{font-size:19px;font-weight:600;letter-spacing:0}
+.grid button small{font-family:'Pixelify Sans',sans-serif;font-size:13px;letter-spacing:0;text-transform:none}
+.note{font-family:'Pixelify Sans',sans-serif;color:#9fb6c4;opacity:1}
+.hl text,.lbl text{font-family:'Pixelify Sans',sans-serif;font-weight:600}
+.big div{border-radius:0;background:linear-gradient(180deg,#f4f8fa,#c3d3dc);box-shadow:-3px 0 0 var(--px),3px 0 0 var(--px),0 -3px 0 var(--px),0 3px 0 var(--px)}
+.big strong{font-family:Silkscreen,monospace;font-weight:700;font-size:38px;color:#e2471f}
+.missed{border-radius:0;background:linear-gradient(180deg,rgba(43,64,90,.9),rgba(20,32,48,.9));box-shadow:-3px 0 0 var(--px),3px 0 0 var(--px),0 -3px 0 var(--px),0 3px 0 var(--px)}
+#donesay{font-family:Silkscreen,monospace;font-weight:400;font-size:26px!important;color:#fff;text-shadow:-2px 0 0 rgba(255,77,109,.7),2px 0 0 rgba(95,224,232,.6)}
+#load{font-family:Silkscreen,monospace}
+.bar .dots{margin-left:auto}
+@media(max-width:640px){.bar .ask{order:10;flex-basis:100%;line-height:1.1}.bar{padding-bottom:10px}}
+.brand{display:flex;align-items:center;gap:10px;font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:.2em;color:var(--dim);text-transform:uppercase;margin:4px 0 2px}
+.brand i{font-style:normal;color:var(--sig);letter-spacing:.3em}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="foxart" viewBox="0 0 140 122">
+   <ellipse cx="72" cy="114" rx="60" ry="6" fill="#000" opacity=".18"/>
+   <rect x="90" y="68" width="44" height="42" rx="7" fill="#8a5631"/>
+   <rect x="90" y="68" width="44" height="12" rx="6" fill="#a0673c"/>
+   <path d="M103 68v-8h18v8" fill="none" stroke="#5c3518" stroke-width="4" stroke-linejoin="round"/>
+   <rect x="98" y="68" width="4" height="42" fill="#5c3518"/><rect x="122" y="68" width="4" height="42" fill="#5c3518"/>
+   <circle cx="112" cy="94" r="7" fill="#ffd23f"/><path d="M108 94l3 3 5-6" fill="none" stroke="#8a5631" stroke-width="2"/>
+   <path d="M46 102C12 108 4 74 26 62c4 16 16 24 30 28z" fill="#e8742a"/>
+   <path d="M26 62c-10 6-12 20-6 30 2-10 6-18 6-30z" fill="#fff6e6"/>
+   <path d="M40 108c-5-26 6-46 24-48 18 2 26 22 22 48z" fill="#f07a2a"/>
+   <path d="M66 60c10 3 18 14 20 30-4-14-10-22-20-30z" fill="#c95d1c"/>
+   <path d="M53 108c0-18 5-30 11-34 6 4 11 16 10 34z" fill="#fff6e6"/>
+   <ellipse cx="52" cy="108" rx="8" ry="4" fill="#3b2a20"/><ellipse cx="76" cy="108" rx="8" ry="4" fill="#3b2a20"/>
+   <path d="M36 20l9 28 14-10z" fill="#e8742a"/><path d="M40 27l6 17 8-6z" fill="#3b2a20"/>
+   <path d="M92 20l-9 28-14-10z" fill="#e8742a"/><path d="M88 27l-6 17-8-6z" fill="#3b2a20"/>
+   <path d="M32 46c0-16 16-21 32-21s32 5 32 21c0 13-15 25-32 27-17-2-32-14-32-27z" fill="#f07a2a"/>
+   <path d="M33 48c8 5 20 8 31 17 11-9 23-12 31-17-2 13-15 24-31 25-16-1-29-12-31-25z" fill="#fff6e6"/>
+   <ellipse cx="64" cy="62" rx="4.5" ry="3.2" fill="#2b2118"/>
+   
+   <g class="e e-sleepy" fill="none" stroke="#2b2118" stroke-width="2.6" stroke-linecap="round"><path d="M45 47q5 4 10 0M73 47q5 4 10 0"/></g>
+   <g class="e e-open"><circle cx="50" cy="46" r="3.6" fill="#2b2118"/><circle cx="78" cy="46" r="3.6" fill="#2b2118"/><circle cx="51.3" cy="44.6" r="1.2" fill="#fff"/><circle cx="79.3" cy="44.6" r="1.2" fill="#fff"/></g>
+   <g class="e e-happy" fill="none" stroke="#2b2118" stroke-width="2.6" stroke-linecap="round"><path d="M45 48q5-6 10 0M73 48q5-6 10 0M58 67q6 6 12 0"/></g>
+   <g class="e e-smile" fill="none" stroke="#2b2118" stroke-width="2" stroke-linecap="round"><path d="M60 67q4 3 8 0"/></g>
+   <g class="e e-sad" fill="none" stroke="#2b2118" stroke-width="2.2" stroke-linecap="round"><path d="M44 41l9-4M84 41l-9-4M59 70q5-4 10 0"/></g>
+   <path d="M30 34c6-16 20-22 34-22s28 6 34 22c-10-6-22-8-34-8s-24 2-34 8z" fill="#3fae9a" opacity="0"/>
+  </symbol>
+  <pattern id="sand" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#efc787"/><circle cx="2" cy="2" r=".9" fill="#c58f45"/><circle cx="5.5" cy="5.5" r=".7" fill="#d9a35c"/></pattern>
+ </defs>
+</svg>
+
+<section id="pick" class="view on">
+ <div class="wrap">
+  <div class="seg" role="group" aria-label="What to find">
+   <button id="m-c" aria-pressed="true">Countries</button>
+   <button id="m-n" aria-pressed="false">Rivers, deserts &amp; seas</button>
+  </div>
+  <div class="worldbox">
+   <svg id="world" viewBox="0 0 1000 500" role="img" aria-label="World map. Tap a continent to start."></svg>
+   <img class="mascot" alt="">
+   <div id="load">Loading the map...</div>
+  </div>
+  <div class="grid" id="contbtns"></div>
+  <div class="seg" role="group" aria-label="Round length">
+   <button id="l-10" aria-pressed="true">10 per round</button>
+   <button id="l-all" aria-pressed="false">Every one</button>
+  </div>
+  <div class="seg" role="group" aria-label="Play or study">
+   <button id="st-play" aria-pressed="true">Play a round</button>
+   <button id="st-study" aria-pressed="false">Study first</button>
+  </div>
+  <p class="note">3 points for a first-try find, 2 after one miss, 1 after two. Each miss greys out the far half of what's left. Places you've done stay on the map. Map shapes from Natural Earth.</p>
+ </div>
+</section>
+
+<section id="play" class="view">
+ <div class="bar">
+  <button class="back" id="back" aria-label="Back to the world map">World</button>
+  <div class="where" id="where">Africa</div>
+  <div class="ask" id="ask">...</div>
+  <div class="dots" id="dots" aria-label="Misses"><i></i><i></i><i></i></div>
+  <span class="pill" id="prog">1 / 10</span>
+  <span class="pill pts" id="pts">0 pts</span>
+ </div>
+ <div class="mapbox" id="mapbox"><svg id="map" aria-label="Map. Tap where you think the place is."></svg><img class="mascot" alt="">
+  <div class="status" id="say" aria-live="polite"></div>
+  <div class="foot"><button class="alt2" id="names" hidden>Show all names</button><button class="next" id="next" hidden>Next</button></div>
+ </div>
+</section>
+
+<section id="done" class="view">
+ <div class="wrap">
+  <div class="hello">
+   <h2 id="donesay" style="font-size:32px">Round complete</h2>
+  </div>
+  <div class="big">
+   <div><strong id="d-right">0</strong>found</div>
+   <div><strong id="d-pts">0</strong>points</div>
+  </div>
+  <div class="missed" id="missed"></div>
+  <div class="row">
+   <button class="next" id="again">Play again</button>
+   <button class="alt" id="toworld">Pick another place</button>
+  </div>
+ </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-geo-projection@4.0.0/dist/d3-geo-projection.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const ART = document.getElementById('foxart').innerHTML;
+for (const f of document.querySelectorAll('svg.fox')) f.innerHTML = ART;
+// pixel fox: rasterise the vector fox at a tiny size, then show it scaled up with crisp pixels
+(() => {
+  const src = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 122"><style>.e{display:none}.e-open{display:inline}</style>' + ART + '</svg>';
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = 44; c.height = 38;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0, 44, 38);
+    const d = x.getImageData(0, 0, 44, 38), a = d.data;
+    for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 110 ? 255 : 0;
+    x.putImageData(d, 0, 0);
+    const url = c.toDataURL();
+    for (const m of document.querySelectorAll('img.mascot')) m.src = url;
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
+})();
+// pixel dusk scene behind everything
+function circ(x, cx, cy, r) { for (let yy = -r; yy <= r; yy++) { const ww = Math.floor(Math.sqrt(r * r - yy * yy)); x.fillRect(cx - ww, cy + yy, ww * 2 + 1, 1); } }
+function drawBG() {
+  const cv = $('bg'), P = 4, w = Math.ceil(innerWidth / P), h = Math.ceil(innerHeight / P);
+  cv.width = w; cv.height = h;
+  const x = cv.getContext('2d');
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const sky = ['#0f1626', '#131d30', '#18253a', '#1d2c43', '#22344c', '#2a3e56', '#334a62', '#3d566c', '#4a6274'];
+  sky.forEach((c, i) => { x.fillStyle = c; x.fillRect(0, Math.floor(h * .8 * i / sky.length), w, Math.ceil(h * .8 / sky.length) + 1); });
+  x.fillStyle = sky[sky.length - 1]; x.fillRect(0, Math.floor(h * .8), w, h);
+  for (let i = 0; i < w * h / 160; i++) { x.fillStyle = rnd() > .85 ? '#ffe9c4' : 'rgba(220,235,255,.7)'; x.fillRect(Math.floor(rnd() * w), Math.floor(rnd() * h * .5), 1, 1); }
+  for (let i = 0; i < 4; i++) { const cx = Math.floor(w * (.05 + i * .22 + rnd() * .08)), cy = Math.floor(h * (.22 + rnd() * .2)); x.fillStyle = 'rgba(60,80,105,.5)'; for (let j = 0; j < 6; j++) x.fillRect(cx + j * 5 - 12, cy - (j % 3) * 2, 14 + (j % 2) * 6, 4 + (j % 3)); }
+  const mx = Math.floor(w * .84), my = Math.floor(h * .09), r = Math.max(4, Math.floor(Math.min(w, h) * .035));
+  x.fillStyle = 'rgba(255,200,150,.10)'; circ(x, mx, my, r + 3);
+  x.fillStyle = '#ffd9b0'; circ(x, mx, my, r); x.fillStyle = '#f0bb88'; circ(x, mx + Math.ceil(r / 3), my - Math.ceil(r / 4), Math.ceil(r / 3));
+  for (const [col, base, amp] of [['#2a3f55', .62, .1], ['#1d2f42', .72, .16], ['#121f2e', .84, .22]]) {
+    x.fillStyle = col; let y = h * base;
+    for (let i = 0; i < w; i += 2) {
+      y += (rnd() - .5) * 3; y = Math.max(h * (base - amp), Math.min(h * (base + .04), y));
+      const Y = Math.floor(y); x.fillRect(i, Y, 2, h - Y);
+      if (rnd() > .86) { const th = 4 + Math.floor(rnd() * 7); for (let k = 0; k < th; k++) { const ww = Math.max(1, Math.floor((th - k) / 2)); x.fillRect(i + 1 - ww, Y - k, ww * 2 + 1, 1); } x.fillRect(i, Y - th - 1, 1, 2); }
+    }
+  }
+  const mg = x.createLinearGradient(0, h * .7, 0, h); mg.addColorStop(0, 'rgba(95,224,232,0)'); mg.addColorStop(1, 'rgba(95,224,232,.10)');
+  x.fillStyle = mg; x.fillRect(0, h * .7, w, h * .3);
+}
+drawBG();
+let bgt; addEventListener('resize', () => { clearTimeout(bgt); bgt = setTimeout(drawBG, 200); });
+const NS = 'http://www.w3.org/2000/svg';
+const CONT = {
+  af: { name: 'Africa', fr: [-26, -37, 63, 38], lab: [20, 4], col: '#f7c873' },
+  eu: { name: 'Europe', fr: [-25, 34, 50, 72], lab: [18, 53], col: '#f3a9a0' },
+  as: { name: 'Asia', fr: [26, -11, 150, 78], lab: [92, 46], col: '#c4dd8f' },
+  na: { name: 'North America', fr: [-170, 6, -10, 84], lab: [-102, 44], col: '#f2c6de' },
+  sa: { name: 'South America', fr: [-92, -56, -30, 13], lab: [-60, -16], col: '#cdbcf0' },
+  oc: { name: 'Oceania', fr: [110, -50, 190, 5], lab: [134, -25], col: '#9fd8c2' },
+  world: { name: 'Whole world' }
+};
+const LAND = ['#f6e3b4', '#f3c9a8', '#dfe6ab', '#f2d2dc', '#e3d3ef'];
+const PTS = [3, 2, 1, 0];
+const TOL = 16; // screen px tap tolerance for tiny things and rivers
+let best = {};
+try { best = JSON.parse(localStorage.getItem('pip-best') || '{}'); } catch (e) {}
+const S = { mode: 'c', len: 10, cont: 'af', study: false };
+let T, countries = [], nature = [];
+let G = null; // game round state
+
+// ---------- loading ----------
+async function load() {
+  const r = await fetch('data.json');
+  const total = +r.headers.get('content-length') || 0;
+  const rd = r.body.getReader(); const parts = []; let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    parts.push(value); got += value.length;
+    $('load').textContent = 'Loading the map... ' + Math.round(got / 1024) + ' KB' + (total ? ' of ' + Math.round(total / 1024) + ' KB' : '');
+  }
+  const txt = await new Blob(parts).text();
+  T = JSON.parse(txt);
+  countries = topojson.feature(T, T.objects.countries).features;
+  nature = topojson.feature(T, T.objects.nature).features;
+  // colour countries so neighbours differ
+  const nb = topojson.neighbors(T.objects.countries.geometries);
+  countries.forEach((f, i) => {
+    f.i = i; f.cs = f.properties.c ? f.properties.c.split(' ') : [];
+    const used = new Set(nb[i].map(j => countries[j].col).filter(Boolean));
+    f.col = LAND.find(c => !used.has(c)) || LAND[i % LAND.length];
+  });
+  nature.forEach((f, i) => { f.i = i; f.cs = f.properties.c ? f.properties.c.split(' ') : []; f.k = f.properties.k; });
+  $('load').remove();
+  drawWorld();
+}
+
+// ---------- picker ----------
+function drawWorld() {
+  const svg = d3.select('#world'); svg.selectAll('*').remove();
+  const proj = d3.geoMollweide().fitExtent([[6, 6], [994, 494]], { type: 'Sphere' });
+  const path = d3.geoPath(proj);
+  const rg = svg.append('defs').append('radialGradient').attr('id', 'wsea').attr('cx', '50%').attr('cy', '42%').attr('r', '65%');
+  rg.append('stop').attr('offset', '0').attr('stop-color', '#7cc7d2'); rg.append('stop').attr('offset', '1').attr('stop-color', '#2c6479');
+  svg.append('path').attr('d', path({ type: 'Sphere' })).attr('fill', 'url(#wsea)').attr('stroke', '#fff').attr('stroke-opacity', .5).attr('stroke-width', 2);
+  svg.append('path').attr('d', path(d3.geoGraticule10())).attr('class', 'grat').style('fill', 'none').style('stroke', '#fff').style('stroke-opacity', .2);
+  const gs = T.objects.countries.geometries;
+  const pc = g => { const c = (g.properties.c || '').split(' ')[0]; return g.properties.n === 'Russia' ? 'as' : c; };
+  svg.append('path').attr('d', path(topojson.merge(T, gs.filter(g => !pc(g))))).attr('fill', '#e6eef0').attr('opacity', .8);
+  for (const k of Object.keys(CONT)) {
+    if (k === 'world') continue;
+    const geo = topojson.merge(T, gs.filter(g => pc(g) === k));
+    svg.append('path').attr('d', path(geo)).attr('class', 'cont').attr('fill', CONT[k].col)
+      .attr('tabindex', 0).attr('role', 'button').attr('aria-label', CONT[k].name)
+      .on('click', () => start(k)).on('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(k); } });
+  }
+  for (const k of Object.keys(CONT)) {
+    if (k === 'world') continue;
+    const [x, y] = proj(CONT[k].lab);
+    const t = svg.append('text').attr('x', x).attr('y', y);
+    k === 'na' || k === 'sa' ? CONT[k].name.split(' ').forEach((w, i) => t.append('tspan').attr('x', x).attr('dy', i ? 22 : 0).text(w)) : t.text(CONT[k].name);
+  }
+  drawButtons();
+}
+function poolFor(mode, k) {
+  return mode === 'c' ? countries.filter(f => f.properties.q && (k === 'world' || f.cs.includes(k)))
+    : nature.filter(f => k === 'world' || f.cs.includes(k));
+}
+function drawButtons() {
+  const box = $('contbtns'); box.textContent = '';
+  for (const k of Object.keys(CONT)) {
+    const b = document.createElement('button');
+    const n = poolFor(S.mode, k).length;
+    const bk = best[S.mode + k];
+    b.innerHTML = '<span></span><small></small>';
+    b.firstChild.textContent = CONT[k].name;
+    b.lastChild.textContent = n + (S.mode === 'c' ? ' countries' : ' places') + (bk != null ? ' · best ' + bk + '%' : '');
+    if (CONT[k].col) b.style.setProperty('--sw', CONT[k].col);
+    b.onclick = () => start(k);
+    box.appendChild(b);
+  }
+}
+function setMode(m) { S.mode = m; $('m-c').setAttribute('aria-pressed', m === 'c'); $('m-n').setAttribute('aria-pressed', m === 'n'); if (T) drawButtons(); }
+function setLen(l) { S.len = l; $('l-10').setAttribute('aria-pressed', l === 10); $('l-all').setAttribute('aria-pressed', l !== 10); }
+$('m-c').onclick = () => setMode('c'); $('m-n').onclick = () => setMode('n');
+$('l-10').onclick = () => setLen(10); $('l-all').onclick = () => setLen(0);
+function setStudy(a) { S.study = a; $('st-study').setAttribute('aria-pressed', a); $('st-play').setAttribute('aria-pressed', !a); }
+$('st-play').onclick = () => setStudy(false); $('st-study').onclick = () => setStudy(true);
+
+function show(id) { for (const v of document.querySelectorAll('.view')) v.classList.toggle('on', v.id === id); }
+
+// ---------- round ----------
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function start(k) {
+  if (!T) return;
+  S.cont = k;
+  if (S.study) return study(k);
+  play(k);
+}
+function modeName() { return S.mode === 'c' ? 'countries' : 'rivers, deserts & seas'; }
+function study(k) {
+  G = { k, mode: S.mode, study: true, qs: [], n: 0, pts: 0, right: 0, missed: [], miss: 0, busy: false, done: new Set(), out: new Set() };
+  show('play');
+  $('where').textContent = CONT[k].name + ' · ' + modeName();
+  requestAnimationFrame(() => { buildMap(); studyUI(); });
+}
+function studyUI() {
+  $('ask').textContent = 'Study ' + CONT[G.k].name;
+  say('Tap any place to see its name.');
+  $('dots').hidden = $('prog').hidden = $('pts').hidden = true;
+  $('next').hidden = false; $('next').textContent = 'Start round';
+  $('names').hidden = false; $('names').textContent = 'Show all names'; G.names = false;
+}
+function allNames(on) {
+  layers.names.selectAll('*').remove();
+  if (!on) return;
+  const s = scaleOf(vb);
+  for (const f of poolFor(G.mode, G.k)) {
+    const c = geoCache.get(f); if (!c) continue;
+    const q = c.lines ? (c.lines.reduce((a, b) => b.length > a.length ? b : a, [])[0] && (l => l[Math.floor(l.length / 2)])(c.lines.reduce((a, b) => b.length > a.length ? b : a, []))) : ctr(f);
+    if (!q) continue;
+    layers.names.append('text').attr('x', q[0]).attr('y', q[1]).attr('dy', '.35em').attr('font-size', 11 / s).style('stroke-width', 3 / s + 'px').text(f.properties.n);
+  }
+}
+$('names').onclick = () => { G.names = !G.names; allNames(G.names); $('names').textContent = G.names ? 'Hide names' : 'Show all names'; };
+function play(k) {
+  const pool = shuffle(poolFor(S.mode, k).slice());
+  const qs = S.len ? pool.slice(0, S.len) : pool;
+  G = { k, mode: S.mode, qs, n: 0, pts: 0, right: 0, missed: [], miss: 0, busy: false, ans: true, done: new Set(), out: new Set() };
+  $('dots').hidden = $('prog').hidden = $('pts').hidden = false; $('names').hidden = true; $('next').textContent = 'Next';
+  show('play');
+  $('where').textContent = CONT[k].name + ' · ' + modeName();
+  requestAnimationFrame(() => { buildMap(); ask(); });
+}
+
+let proj, path, R, Rc, vb, svgEl, layers, geoCache;
+function frameGeo(fr) { const p = []; for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) p.push([fr[0] + (fr[2] - fr[0]) * i / 12, fr[1] + (fr[3] - fr[1]) * j / 12]); return { type: 'MultiPoint', coordinates: p }; }
+function buildMap() {
+  svgEl = $('map');
+  const box = $('mapbox');
+  const W = Math.max(300, box.clientWidth), H = Math.max(260, box.clientHeight);
+  const k = G.k;
+  if (k === 'world') proj = d3.geoMollweide().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' });
+  else {
+    const fr = CONT[k].fr;
+    const CON = { na: [[20, 60], 100], eu: [[40, 65], -15], as: [[15, 55], -95] }[k];
+    proj = CON ? d3.geoConicEqualArea().parallels(CON[0]).rotate([CON[1], 0])
+      : d3.geoAzimuthalEqualArea().rotate([-(fr[0] + fr[2]) / 2, -(fr[1] + fr[3]) / 2]).clipAngle(90);
+    // fit to the real land of this continent, ignoring far-flung bits (Hawaii, Kiribati, Siberia for Europe)
+    const pts = [];
+    const inFr = ([x, y]) => { const X = x < fr[0] ? x + 360 : x; return X >= fr[0] && X <= fr[2] && y >= fr[1] && y <= fr[3] && !(x < -140 && y < 30); };
+    for (const f of poolFor(G.mode, k)) {
+      if (f.k === 'ocean' || f.properties.n === 'Kiribati') continue;
+      const walk = a => typeof a[0] === 'number' ? (inFr(a) && pts.push(a)) : a.forEach(walk);
+      walk(f.geometry.coordinates);
+    }
+    proj.fitExtent([[12, 12], [W - 12, H - 12]], pts.length ? { type: 'MultiPoint', coordinates: pts } : frameGeo(fr));
+  }
+  path = d3.geoPath(proj);
+  R = [0, 0, W, H];
+  const svg = d3.select(svgEl); svg.selectAll('*').remove();
+  svg.attr('preserveAspectRatio', 'xMidYMid meet');
+  setVB(R);
+  svg.append('rect').attr('x', -W * 2).attr('y', -H * 2).attr('width', W * 5).attr('height', H * 5).attr('fill', 'url(#msea)');
+  const lg = svg.append('defs').append('radialGradient').attr('id', 'msea').attr('gradientUnits', 'userSpaceOnUse').attr('cx', W / 2).attr('cy', H * .45).attr('r', Math.max(W, H) * .75);
+  lg.append('stop').attr('offset', '0').attr('stop-color', '#79c2cd'); lg.append('stop').attr('offset', '1').attr('stop-color', '#2a6175');
+  svg.append('path').attr('class', 'grat').attr('d', path(d3.geoGraticule10()));
+  const inSet = G.mode === 'c' ? new Set(poolFor('c', k)) : null;
+  G.el = new Map();
+  const gl = svg.append('g');
+  if (G.mode === 'n') gl.append('path').attr('d', path(topojson.merge(T, T.objects.countries.geometries))).attr('class', 'land').attr('fill', '#f1dfb8').style('stroke', '#a89878');
+  else for (const f of countries) {
+    const d = path(f); if (!d) continue;
+    const ctx = G.mode === 'c' && !inSet.has(f);
+    const el = gl.append('path').attr('d', d).attr('class', 'land' + (ctx ? ' ctx' : '')).attr('fill', ctx ? null : f.col);
+    if (!ctx) G.el.set(f, el);
+  }
+  const gn = svg.append('g');
+  for (const f of nature) {
+    if (f.k === 'lake') { const d = path(f); if (d) gn.append('path').attr('class', 'lake').attr('d', d); }
+  }
+  if (G.mode === 'n') {
+    const np = new Set(poolFor('n', k));
+    for (const f of nature) if (f.k === 'desert' && np.has(f)) { const d = path(f); if (d) G.el.set(f, gn.append('path').attr('class', 'desert').attr('d', d)); }
+    for (const f of nature) if (f.k === 'river' && np.has(f)) { const d = path(f); if (d) G.el.set(f, gn.append('path').attr('class', 'riv').attr('d', d)); }
+  }
+  layers = { out: svg.append('g'), done: svg.append('g').attr('class', 'hl done'), hl: svg.append('g').attr('class', 'hl'), names: svg.append('g').attr('class', 'lbl'), dlab: svg.append('g').attr('class', 'hl'), lab: svg.append('g').attr('class', 'hl') };
+  // cache projected geometry for hit tests
+  geoCache = new Map();
+  const all = G.mode === 'c' ? countries : poolFor('n', k);
+  for (const f of all) {
+    const b = path.bounds(f);
+    if (!isFinite(b[0][0])) continue;
+    const c = { b, cen: path.centroid(f), area: path.area(f) };
+    c.tiny = Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1]) < 18;
+    if (f.k === 'river') {
+      c.lines = f.geometry.coordinates.map(l => l.map(p => proj(p)).filter(p => p && isFinite(p[0])));
+    }
+    geoCache.set(f, c);
+  }
+  // content box: where the places of this round actually are
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const f of poolFor(G.mode, k)) { const c = geoCache.get(f); if (!c || f.k === 'ocean') continue; const b = clipB(c.b); x0 = Math.min(x0, b[0][0]); y0 = Math.min(y0, b[0][1]); x1 = Math.max(x1, b[1][0]); y1 = Math.max(y1, b[1][1]); }
+  Rc = isFinite(x0) ? [x0, y0, x1 - x0, y1 - y0] : R.slice();
+}
+function setVB(v) { vb = v.slice(); svgEl.setAttribute('viewBox', vb.join(' ')); }
+function scaleOf(v) { return Math.min(svgEl.clientWidth / v[2], svgEl.clientHeight / v[3]); }
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function animVB(to, ms = 650) {
+  return new Promise(res => {
+    if (reduce) { setVB(to); return res(); }
+    const from = vb.slice(), t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / ms), e = t < .5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
+      setVB(from.map((a, i) => a + (to[i] - a) * e));
+      t < 1 ? requestAnimationFrame(step) : res();
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+const KIND = { river: 'river', desert: 'desert', ocean: 'water', sea: 'water', lake: 'water' };
+function promptFor(f) { return `Find <b>${esc(nm(f))}</b>`; }
+function nm(f) { const n = f.properties.n; return f.k && f.k !== "lake" ? "the " + n : n; }
+function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+function say(html) { $('say').innerHTML = html; }
+function dots() { [...$('dots').children].forEach((d, i) => d.classList.toggle('used', i < G.miss)); }
+function hud() { $('prog').textContent = Math.min(G.n + 1, G.qs.length) + ' / ' + G.qs.length; $('pts').textContent = G.pts + ' pts'; }
+
+function ask() {
+  const f = G.qs[G.n];
+  G.miss = 0; G.keep = null; G.out = new Set(); G.busy = false; G.t = f;
+  for (const el of G.el.values()) el.classed('out', false);
+  layers.out.selectAll('*').remove();
+  layers.hl.selectAll('*').remove(); layers.lab.selectAll('*').remove();
+  $('next').hidden = true;
+  $('ask').innerHTML = promptFor(f); say(''); dots(); hud();
+  if (vb.join() !== R.join()) animVB(R, 500);
+}
+
+// ---------- hit testing ----------
+function svgPoint(e) { const pt = svgEl.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(svgEl.getScreenCTM().inverse()); return [p.x, p.y]; }
+function inB(b, p, pad = 0) { return p[0] >= b[0][0] - pad && p[0] <= b[1][0] + pad && p[1] >= b[0][1] - pad && p[1] <= b[1][1] + pad; }
+function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; let t = l ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+function lineDist(c, p) { let m = Infinity; for (const l of c.lines) for (let i = 1; i < l.length; i++) { const d = segDist(p, l[i - 1], l[i]); if (d < m) m = d; } return m; }
+function hits(f, p, ll, tol) {
+  const c = geoCache.get(f); if (!c) return false;
+  if (f.k === 'river') return inB(c.b, p, tol) && lineDist(c, p) <= tol;
+  if (c.tiny && (f.k || f.properties.q) && Math.hypot(p[0] - c.cen[0], p[1] - c.cen[1]) <= tol) return true;
+  return ll && inB(c.b, p) && d3.geoContains(f, ll);
+}
+function smallest(list, p, ll, tol) {
+  let bestF = null, ba = Infinity;
+  for (const f of list) if (hits(f, p, ll, tol)) { const a = f.k === 'river' ? lineDist(geoCache.get(f), p) : geoCache.get(f).area; if (a < ba) { ba = a; bestF = f; } }
+  return bestF;
+}
+
+$('map').addEventListener('click', e => {
+  if (!G || G.busy) return;
+  const p = svgPoint(e);
+  const ll = proj.invert(p);
+  const okLL = ll && isFinite(ll[0]) && d3.geoContains({ type: 'Sphere' }, ll) ? ll : null;
+  const tol = TOL / scaleOf(vb);
+  if (G.study) {
+    const g = smallest(poolFor(G.mode, G.k).filter(x => geoCache.has(x)), p, okLL, tol);
+    layers.hl.selectAll('*').remove(); layers.lab.selectAll('*').remove();
+    if (!g) { say(G.mode === 'c' ? 'Tap a country.' : 'Tap a river, desert or body of water.'); return; }
+    drawHL(g, 'ans'); label(g.properties.n, g.k === 'river' || g.k === 'ocean' ? p : ctr(g));
+    say(`<b>${esc(g.properties.n)}</b>${g.k ? ' · ' + ({ river: 'river', desert: 'desert', lake: 'lake', sea: 'sea', ocean: 'ocean' })[g.k] : ''}`);
+    return;
+  }
+  const f = G.t;
+  if (hits(f, p, okLL, tol)) return correct();
+  let other = null, note = '';
+  if (G.mode === 'c') {
+    other = smallest(countries, p, okLL, tol);
+    if (!other) { say('Water.'); return; }
+    if (!other.properties.q || !(G.k === 'world' || other.cs.includes(G.k))) { const fr = other.properties.n === 'France' && okLL ? (okLL[0] < -40 ? (okLL[1] > 10 ? 'Guadeloupe or Martinique' : 'French Guiana') : okLL[0] > 40 ? 'Réunion or Mayotte' : '') : '';
+      say(fr ? `${fr} is part of France.` : `Not in ${esc(CONT[G.k].name)}.`); flash(other, p, 'bad', 900, fr); return; }
+  } else {
+    const kind = KIND[f.k];
+    other = smallest(nature.filter(g => KIND[g.k] === kind && geoCache.has(g)), p, okLL, tol);
+    if (!other) note = kind === 'river' ? 'No river right there.' : kind === 'desert' ? 'No desert right there.' : (okLL && countries.some(c => d3.geoContains(c, okLL)) ? "That's dry land." : 'Not that bit of water.');
+  }
+  if (other && G.done.has(other)) { say('Already done.'); return; }
+  if (other && G.out.has(other)) { say('Already ruled out.'); return; }
+  wrong(other, p, note);
+});
+
+function flash(g, p, cls, ms, name) {
+  const el = drawHL(g, cls);
+  const t = label(name || g.properties.n, p);
+  setTimeout(() => { el.remove(); t.remove(); }, ms);
+}
+function drawHL(g, cls, layer = layers.hl) {
+  const c = geoCache.get(g);
+  const grp = layer.append('g');
+  if (g.k === 'river') grp.append('path').attr('class', 'line ' + cls).attr('d', path(g));
+  else {
+    grp.append('path').attr('class', cls).attr('d', path(g));
+    if (c && c.tiny) grp.append('circle').attr('class', 'ring ' + cls).attr('cx', c.cen[0]).attr('cy', c.cen[1]).attr('r', 12 / scaleOf(vb)).style('fill', 'none').style('stroke', cls === 'ok' ? 'var(--ok)' : cls === 'bad' ? 'var(--bad)' : '#f2b705').style('stroke-width', 3).attr('vector-effect', 'non-scaling-stroke');
+  }
+  return grp;
+}
+function label(text, p, v = vb, layer = layers.lab) {
+  const s = scaleOf(v);
+  const t = layer.append('text').attr('x', p[0]).attr('y', p[1] - 10 / s).attr('font-size', 16 / s).style('stroke-width', 4 / s + 'px').text(text);
+  return t;
+}
+
+async function correct() {
+  G.busy = true;
+  const got = PTS[G.miss];
+  G.pts += got; G.right++;
+  G.done.add(G.t);
+  drawHL(G.t, 'ok', layers.done);
+  const c = geoCache.get(G.t);
+  label(G.t.properties.n, ctr(G.t), vb, layers.dlab);
+  say(`<b>+${got}</b>`);
+  hud();
+  $('next').hidden = false; $('next').focus({ preventScroll: true });
+  G.auto = setTimeout(next, 1700);
+}
+async function wrong(other, p, note) {
+  G.miss++; dots();
+  const f = G.t, n = esc(nm(f));
+  if (other) G.ans ? flash(other, p, 'bad', 1400) : (() => { const el = drawHL(other, 'bad'); setTimeout(() => el.remove(), 1000); })();
+  const what = other ? (G.ans ? `That's ${esc(nm(other))}.` : 'Not that one.') : note;
+  if (G.miss >= 3) {
+    G.busy = true;
+    G.missed.push(f.properties.n);
+    const c = geoCache.get(f);
+    G.done.add(f);
+    drawHL(f, 'ans', layers.done); label(f.properties.n, anchorPt(f) || ctr(f), vb, layers.dlab);
+    say('');
+    hud();
+    $('next').hidden = false; $('next').focus({ preventScroll: true });
+    return;
+  }
+  G.busy = true;
+  const left = narrow(f);
+  say('');
+  G.busy = false;
+}
+function clipB(b) { return [[Math.max(R[0], b[0][0]), Math.max(R[1], b[0][1])], [Math.min(R[2], b[1][0]), Math.min(R[3], b[1][1])]]; }
+function fitAspect(v) {
+  const a = svgEl.clientWidth / svgEl.clientHeight;
+  let [x, y, w, h] = v;
+  if (w / h < a) { const nw = h * a; x -= (nw - w) / 2; w = nw; } else { const nh = w / a; y -= (nh - h) / 2; h = nh; }
+  return [x, y, w, h];
+}
+// a point that is really on the target, inside the current window
+function anchorPt(f, P) {
+  const c = geoCache.get(f);
+  const box = P || R;
+  const inP = q => q[0] >= box[0] && q[0] <= box[0] + box[2] && q[1] >= box[1] && q[1] <= box[1] + box[3];
+  let cands = [];
+  if (f.k === 'river') { for (const l of c.lines) for (const q of l) if (inP(q)) cands.push(q); }
+  else if (c.tiny) cands = [c.cen];
+  else {
+    const b = clipB(c.b), N = 14;
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const q = [b[0][0] + (b[1][0] - b[0][0]) * i / N, b[0][1] + (b[1][1] - b[0][1]) * j / N];
+      if (!inP(q)) continue;
+      const ll = proj.invert(q);
+      if (ll && d3.geoContains(f, ll)) cands.push(q);
+    }
+    if (!cands.length && inP(c.cen)) cands = [c.cen];
+  }
+  if (!cands.length) return null;
+  // prefer points near the middle of the candidates so the hint is fair
+  cands.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const lo = Math.floor(cands.length * .25), hi = Math.ceil(cands.length * .75);
+  return cands[lo + Math.floor(Math.random() * Math.max(1, hi - lo))];
+}
+function ctr(g) { const c = geoCache.get(g); if (g.k === 'ocean') { const b = clipB(c.b); return [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2]; } return c.cen; }
+// grey out the candidates farthest from (roughly) the target, keep the nearest half
+function narrow(f) {
+  const kind = G.mode === 'c' ? null : KIND[f.k];
+  const cands = (G.keep || poolFor(G.mode, G.k)).filter(g => geoCache.has(g) && (g === f || !G.done.has(g)) && (!kind || KIND[g.k] === kind));
+  const keepN = Math.min(cands.length, Math.max(G.miss === 1 ? 3 : 2, Math.ceil(cands.length / 2)));
+  const tc = ctr(f);
+  // shift the centre a little toward a random neighbour so the target is not always dead centre
+  const nb = cands.filter(g => g !== f).sort((a, b) => d2(ctr(a), tc) - d2(ctr(b), tc)).slice(0, 3);
+  let an = tc;
+  if (nb.length) { const q = ctr(nb[Math.floor(Math.random() * nb.length)]), t = Math.random() * .6; an = [tc[0] + (q[0] - tc[0]) * t, tc[1] + (q[1] - tc[1]) * t]; }
+  const sorted = cands.slice().sort((a, b) => d2(ctr(a), an) - d2(ctr(b), an));
+  let keep = sorted.slice(0, keepN);
+  if (!keep.includes(f)) keep[keep.length - 1] = f;
+  const ks = new Set(keep);
+  for (const g of cands) if (!ks.has(g) && !G.out.has(g)) {
+    G.out.add(g);
+    const el = G.el.get(g);
+    if (el) el.classed('out', true); else layers.out.append('path').attr('class', 'wout').attr('d', path(g));
+  }
+  G.keep = keep;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const g of keep) { const b = g.k === 'ocean' ? (() => { const c = ctr(g); return [[c[0] - Rc[2] * .15, c[1] - Rc[3] * .15], [c[0] + Rc[2] * .15, c[1] + Rc[3] * .15]]; })() : clipB(geoCache.get(g).b); x0 = Math.min(x0, b[0][0]); y0 = Math.min(y0, b[0][1]); x1 = Math.max(x1, b[1][0]); y1 = Math.max(y1, b[1][1]); }
+  let w = Math.max(x1 - x0, Rc[2] * .22), h = Math.max(y1 - y0, Rc[3] * .22);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return fitAspect([cx - w * .58, cy - h * .58, w * 1.16, h * 1.16]);
+}
+function d2(a, b) { return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; }
+function next() {
+  clearTimeout(G.auto);
+  G.n++;
+  if (G.n >= G.qs.length) return finish();
+  ask();
+}
+$('next').onclick = () => G.study ? play(G.k) : next();
+function finish() {
+  const max = G.qs.length * 3, pct = Math.round(100 * G.pts / max);
+  const key = G.mode + G.k;
+  if (best[key] == null || pct > best[key]) { best[key] = pct; try { localStorage.setItem('pip-best', JSON.stringify(best)); } catch (e) {} }
+  $('d-right').textContent = G.right + ' of ' + G.qs.length;
+  $('d-pts').textContent = G.pts + ' of ' + max;
+  $('donesay').textContent = CONT[G.k].name + ': round complete';
+  const m = $('missed'); m.textContent = '';
+  const h = document.createElement('strong'); h.textContent = G.missed.length ? 'Missed' : 'No misses.'; m.appendChild(h);
+  if (G.missed.length) { const ul = document.createElement('ul'); for (const n of G.missed) { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); } m.appendChild(ul); }
+  show('done');
+  drawButtons();
+}
+$('again').onclick = () => start(G.k);
+$('toworld').onclick = () => show('pick');
+$('back').onclick = () => { if (G) clearTimeout(G.auto); show('pick'); };
+let rt;
+const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => {
+  const bx = $('mapbox');
+  if (!G || !svgEl || !$('play').classList.contains('on') || G.busy) return;
+  if (Math.abs(bx.clientWidth - R[2]) < 40 && Math.abs(bx.clientHeight - R[3]) < 80) return;
+  buildMap();
+  if (G.study) return studyUI();
+  for (const g of G.done) { drawHL(g, g === G.t ? 'ok' : 'ok', layers.done); label(g.properties.n, ctr(g), vb, layers.dlab); }
+  ask(); }, 300); });
+ro.observe($('mapbox'));
+window.claude?.hot?.snapshot?.(() => ({ mode: S.mode, len: S.len, study: S.study }));
+const boot = d => { if (d && d.mode) { setMode(d.mode); setLen(d.len); setStudy(!!d.study); } load().catch(err => { $('load').textContent = 'Sorry, the map did not load. Try reloading the page.'; console.error(err); }); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
