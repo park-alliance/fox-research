@@ -9,7 +9,7 @@ A map game for learning geography: countries, plus rivers, deserts, seas and lak
 - Each miss greys out the far half of the remaining places. After three misses the answer is shown in yellow.
 - Places you've done stay on the map.
 - Pinch, scroll or use the + / − buttons to zoom in on small islands.
-- Short Morse-style sounds (four styles to try on the start screen) with an on/off toggle.
+- Short telegraph-style Morse sounds with an on/off toggle.
 
 ## Running it
 It's a static page. `index.html` loads `data.json` with `fetch`, so serve the folder over HTTP rather than opening the file directly:

@@ -156,8 +156,6 @@ img.mascot{position:absolute;right:12px;bottom:10px;width:72px;image-rendering:p
 .sndb{min-width:44px;padding:6px 8px;display:inline-flex;align-items:center;justify-content:center}
 .sndb[aria-pressed=false]{opacity:.6}
 .topline{display:flex;justify-content:flex-end;margin-bottom:-6px}
-.sndtest{margin-top:10px}
-.sndtest .note{margin:6px 0 0}
 #say{right:70px!important}
 </style>
 </head>
@@ -215,10 +213,6 @@ img.mascot{position:absolute;right:12px;bottom:10px;width:72px;image-rendering:p
   <div class="seg" role="group" aria-label="Play or study">
    <button id="st-play" aria-pressed="true">Play a round</button>
    <button id="st-study" aria-pressed="false">Study first</button>
-  </div>
-  <div class="sndtest">
-   <p class="note">Sound test: tap each style to hear it. The one you pick is used in the game.</p>
-   <div class="seg" role="group" aria-label="Sound style" id="sndset"></div>
   </div>
   <p class="note">3 points for a first-try find, 2 after one miss, 1 after two. Each miss greys out the far half of what's left. Places you've done stay on the map. Map shapes from Natural Earth.</p>
  </div>
@@ -332,7 +326,7 @@ let G = null; // game round state
 
 // ---------- sound: short stereo Morse-style blips, synthesised with Web Audio ----------
 const SND = { on: true, set: 'A' };
-try { Object.assign(SND, JSON.parse(localStorage.getItem('fox-snd') || '{}')); } catch (e) {}
+try { SND.on = JSON.parse(localStorage.getItem('fox-snd') || '{}').on !== false; } catch (e) {}
 let AC = null;
 function ac() {
   if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; AC = new C(); }
@@ -374,7 +368,6 @@ function morse(code, t, unit, freq, o = {}) {
   });
   return t;
 }
-let tapSide = 1;
 const SETS = {
   A: { name: 'A Telegraph', play: (ev, t) => {
     const o = { type: 'sine', vol: .17 };
@@ -385,46 +378,16 @@ const SETS = {
     if (ev === 'reveal') morse('-.-', t, .055, 520, o);
     if (ev === 'done') morse('...-.-', t, .05, 760, o);
   } },
-  B: { name: 'B Stereo', play: (ev, t) => {
-    const o = { type: 'triangle', vol: .2 };
-    if (ev === 'tap') { tapSide = -tapSide; morse('.', t, .03, 900, { ...o, vol: .1, pan: .7 * tapSide }); }
-    if (ev === 'ui') morse('.', t, .022, 1200, { ...o, vol: .07, pan: 0 });
-    if (ev === 'ok') morse('..-', t, .045, [784, 988, 1319], { ...o, pans: [-.8, .8, 0] });
-    if (ev === 'bad') morse('--', t, .05, [294, 247], { ...o, pans: [.7, -.7] });
-    if (ev === 'reveal') morse('-.-', t, .05, [440, 660, 440], { ...o, pans: [-.6, .6, -.6] });
-    if (ev === 'done') morse('.-.-.', t, .045, [659, 784, 988, 1175, 1319], { ...o, pans: [-.8, .8, -.4, .4, 0] });
-  } },
-  C: { name: 'C Radio', play: (ev, t) => {
-    const o = { type: 'sine', vol: .14, twin: true, pan: .35 };
-    if (ev === 'tap') { hiss(t, .04, { freq: 3200, vol: .05 }); morse('.', t + .02, .03, 1000, { ...o, vol: .07 }); }
-    if (ev === 'ui') hiss(t, .03, { freq: 4000, vol: .04 });
-    if (ev === 'ok') { hiss(t, .07, { freq: 2600 }); morse('..', t + .05, .05, 1040, o); }
-    if (ev === 'bad') { hiss(t, .14, { freq: 1200, vol: .09 }); morse('-', t + .05, .07, 420, o); }
-    if (ev === 'reveal') { hiss(t, .08, { freq: 2000 }); morse('-.-', t + .05, .055, 620, o); }
-    if (ev === 'done') { hiss(t, .1, { freq: 2600 }); morse('-.--.', t + .06, .05, 880, o); }
-  } },
-  D: { name: 'D Chip', play: (ev, t) => {
-    const o = { type: 'square', vol: .06 };
-    if (ev === 'tap') morse('.', t, .025, 1047, { ...o, vol: .04 });
-    if (ev === 'ui') morse('.', t, .02, 1568, { ...o, vol: .03 });
-    if (ev === 'ok') morse('...', t, .045, [523, 659, 784], { ...o, pans: [-.5, .5, 0] });
-    if (ev === 'bad') morse('..', t, .06, [392, 262], { ...o, glide: -60 });
-    if (ev === 'reveal') morse('-.', t, .05, [330, 494], o);
-    if (ev === 'done') morse('.....', t, .04, [523, 659, 784, 1047, 1319], { ...o, pans: [-.8, -.4, 0, .4, .8] });
-  } },
 };
 function snd(ev, force) { if (!SND.on && !force) return; const c = ac(); if (!c) return; SETS[SND.set].play(ev, c.currentTime + .01); }
 function saveSnd() { try { localStorage.setItem('fox-snd', JSON.stringify(SND)); } catch (e) {} }
 const SPK = on => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><path d="M3 9h4l5-4v14l-5-4H3z"/>${on ? '<path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="2"/>' : '<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" stroke="currentColor" stroke-width="2"/>'}</svg>`;
 function drawSnd() {
   for (const b of document.querySelectorAll('.sndb')) { b.innerHTML = SPK(SND.on); b.setAttribute('aria-pressed', SND.on); b.setAttribute('aria-label', SND.on ? 'Sound on' : 'Sound off'); }
-  $('sndset').innerHTML = Object.keys(SETS).map(k => `<button data-s="${k}" aria-pressed="${SND.set === k}">${SETS[k].name}</button>`).join('');
 }
 document.addEventListener('click', e => {
   const sb = e.target.closest('.sndb');
   if (sb) { SND.on = !SND.on; saveSnd(); drawSnd(); if (SND.on) snd('ui'); return; }
-  const ss = e.target.closest('#sndset button');
-  if (ss) { SND.set = ss.dataset.s; saveSnd(); drawSnd(); const c = ac(); if (!c) return; const t = c.currentTime + .02, P = SETS[SND.set].play; P('tap', t); P('ok', t + .25); P('bad', t + .9); P('done', t + 1.45); return; }
   if (e.target.closest('button')) snd('ui');
 });
 drawSnd();
